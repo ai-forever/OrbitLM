@@ -67,7 +67,7 @@ times as many tokens. `--speculative` (a one-loop greedy draft, 4 tokens per ste
 times faster when greedy and 1.9 times faster at temperature 0.9, with 1.5 times the KV capacity. It
 keeps the full model's output distribution.
 
-## llama.cpp (experimental)
+## llama.cpp
 
 llama.cpp has no Ouro model yet: [ggml-org/llama.cpp#29823](https://github.com/ggml-org/llama.cpp/pull/29823)
 adds it and is not merged. A user built that pull request at commit `3b6e334`, converted the released
@@ -191,7 +191,7 @@ python inference/generate_hf.py $MODEL --prompts inference/examples/math_smoke.j
 температуре 0,9, а KV-кэш с ним вмещает в 1,5 раза больше. Распределение выходов полной модели при
 этом не меняется.
 
-## llama.cpp (экспериментально)
+## llama.cpp
 
 В llama.cpp модели Ouro пока нет: её добавляет
 [ggml-org/llama.cpp#29823](https://github.com/ggml-org/llama.cpp/pull/29823), и он ещё не смержен.
