@@ -67,6 +67,39 @@ times as many tokens. `--speculative` (a one-loop greedy draft, 4 tokens per ste
 times faster when greedy and 1.9 times faster at temperature 0.9, with 1.5 times the KV capacity. It
 keeps the full model's output distribution.
 
+## llama.cpp (experimental)
+
+llama.cpp has no Ouro model yet: [ggml-org/llama.cpp#29823](https://github.com/ggml-org/llama.cpp/pull/29823)
+adds it and is not merged. A user built that pull request at commit `3b6e334`, converted the released
+model to GGUF and ran BF16, Q8_0, Q6_K and Q4_K_M on an RTX 4060 Ti with 8 GB. Issue
+[#1](https://github.com/ai-forever/OrbitLM/issues/1) has the exact Windows commands. We have not run
+this path ourselves. The build always runs all four loops and drops the exit gate, as vLLM does.
+
+```bash
+git init llama.cpp-ouro
+git -C llama.cpp-ouro fetch --depth 1 https://github.com/BrandeisPatrick/llama.cpp.git 3b6e334e4316fe4cec50251ac64235a85784d897
+git -C llama.cpp-ouro checkout --detach FETCH_HEAD
+cmake -S llama.cpp-ouro -B llama.cpp-ouro/build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON \
+    -DCMAKE_CUDA_ARCHITECTURES=89 -DLLAMA_BUILD_UI=ON -DLLAMA_USE_PREBUILT_UI=OFF
+cmake --build llama.cpp-ouro/build --target llama-server llama-quantize --parallel
+
+pip install -r llama.cpp-ouro/requirements/requirements-convert_hf_to_gguf.txt
+hf download ai-forever/OrbitLM-1.8B-Thinking --revision be068d7957749710f789fdab5d877e46c78d2ac9 --local-dir orbitlm-hf
+python llama.cpp-ouro/convert_hf_to_gguf.py orbitlm-hf --outtype bf16 --outfile orbitlm-bf16.gguf
+llama.cpp-ouro/build/bin/llama-quantize orbitlm-bf16.gguf orbitlm-q8_0.gguf Q8_0
+
+{ echo "{{- '<|endoftext|>' -}}"; cat orbitlm-hf/chat_template.jinja; } > orbitlm-chat-template.jinja
+llama.cpp-ouro/build/bin/llama-server --model orbitlm-q8_0.gguf --ctx-size 8192 --gpu-layers all \
+    --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --chat-template-file orbitlm-chat-template.jinja \
+    --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0
+```
+
+`89` is the CUDA architecture of the RTX 40 series; set your GPU's. The web chat at
+`http://127.0.0.1:8080` is built from the same revision and needs Node.js. The chat template gets
+`<|endoftext|>` in front, because prompts start with it in training (see Prompts and output). On an
+8 GB card the quantized files ran with an 8,192-token context and BF16 with 6,144, all with a `q8_0` KV
+cache. A quick check: `Сколько будет 17 × 23?` should end in 391.
+
 ## Environment fixes
 
 The scripts print each fix they apply, and a variable you set yourself wins. They remove the variables
@@ -157,6 +190,40 @@ python inference/generate_hf.py $MODEL --prompts inference/examples/math_smoke.j
 за шаг) декодирует от 1,7 до 2,2 раза быстрее при жадной генерации и в 1,9 раза быстрее при
 температуре 0,9, а KV-кэш с ним вмещает в 1,5 раза больше. Распределение выходов полной модели при
 этом не меняется.
+
+## llama.cpp (экспериментально)
+
+В llama.cpp модели Ouro пока нет: её добавляет
+[ggml-org/llama.cpp#29823](https://github.com/ggml-org/llama.cpp/pull/29823), и он ещё не смержен.
+Пользователь собрал этот пулл-реквест на коммите `3b6e334`, сконвертировал релизную модель в GGUF и
+запустил BF16, Q8_0, Q6_K и Q4_K_M на RTX 4060 Ti с 8 ГБ. Точные команды для Windows есть в issue
+[#1](https://github.com/ai-forever/OrbitLM/issues/1). Сами мы этот путь не запускали. Такая сборка
+всегда прогоняет все четыре прохода и не использует гейт выхода, как и vLLM.
+
+```bash
+git init llama.cpp-ouro
+git -C llama.cpp-ouro fetch --depth 1 https://github.com/BrandeisPatrick/llama.cpp.git 3b6e334e4316fe4cec50251ac64235a85784d897
+git -C llama.cpp-ouro checkout --detach FETCH_HEAD
+cmake -S llama.cpp-ouro -B llama.cpp-ouro/build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON \
+    -DCMAKE_CUDA_ARCHITECTURES=89 -DLLAMA_BUILD_UI=ON -DLLAMA_USE_PREBUILT_UI=OFF
+cmake --build llama.cpp-ouro/build --target llama-server llama-quantize --parallel
+
+pip install -r llama.cpp-ouro/requirements/requirements-convert_hf_to_gguf.txt
+hf download ai-forever/OrbitLM-1.8B-Thinking --revision be068d7957749710f789fdab5d877e46c78d2ac9 --local-dir orbitlm-hf
+python llama.cpp-ouro/convert_hf_to_gguf.py orbitlm-hf --outtype bf16 --outfile orbitlm-bf16.gguf
+llama.cpp-ouro/build/bin/llama-quantize orbitlm-bf16.gguf orbitlm-q8_0.gguf Q8_0
+
+{ echo "{{- '<|endoftext|>' -}}"; cat orbitlm-hf/chat_template.jinja; } > orbitlm-chat-template.jinja
+llama.cpp-ouro/build/bin/llama-server --model orbitlm-q8_0.gguf --ctx-size 8192 --gpu-layers all \
+    --flash-attn on --cache-type-k q8_0 --cache-type-v q8_0 --chat-template-file orbitlm-chat-template.jinja \
+    --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0
+```
+
+`89` означает архитектуру CUDA карт RTX 40; укажите архитектуру своей GPU. Веб-чат на
+`http://127.0.0.1:8080` собирается из той же ревизии, и для него нужен Node.js. В начало чат-шаблона
+добавлен `<|endoftext|>`, потому что при обучении промпт начинался с него (см. «Промпты и выход»). На
+карте с 8 ГБ квантованные файлы работали с контекстом 8192 токена, а BF16 с 6144, везде с KV-кэшем
+`q8_0`. Быстрая проверка: ответ на `Сколько будет 17 × 23?` должен заканчиваться на 391.
 
 ## Исправления окружения
 
